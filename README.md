@@ -16,7 +16,7 @@ Personal configuration files for macOS development environment.
 Clone and symlink configs as needed:
 
 ```bash
-git clone https://github.com/Jainish-S/dotfiles.git
+git clone https://github.com/Jainish43/dotfiles.git
 # Link specific configs, e.g.:
 ln -sf ~/dotfiles/.zshrc ~/.zshrc
 ln -sf ~/dotfiles/.tmux.conf ~/.tmux.conf
