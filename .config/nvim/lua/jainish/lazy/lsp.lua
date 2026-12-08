@@ -28,14 +28,28 @@ return {
             ensure_installed = {
                 "lua_ls",
                 "rust_analyzer",
-                "tsserver",
                 "gopls",
+                "ruff",
+                "basedpyright",
             },
             handlers = {
                 function(server_name) -- default handler (optional)
                     require("lspconfig")[server_name].setup {
                         capabilities = capabilities
                     }
+                end,
+
+                ["ruff"] = function()
+                    require("lspconfig").ruff.setup({
+                        capabilities = capabilities,
+                        init_options = {
+                            settings = {
+                                lint = {
+                                    extendSelect = { "I" }, -- Forces import sorting to be enabled
+                                },
+                            },
+                        },
+                    })
                 end,
 
                 ["lua_ls"] = function()
@@ -52,6 +66,19 @@ return {
                     }
                 end,
             }
+        })
+
+        vim.api.nvim_create_autocmd("BufWritePre", {
+            pattern = "*.py",
+            callback = function()
+                -- Fixes lint rule triggers (including the 'I' import sorting)
+                vim.lsp.buf.code_action({
+                    context = { only = { "source.fixAll.ruff" } },
+                    apply = true,
+                })
+                vim.wait(100)
+                vim.lsp.buf.format({ async = false })
+            end,
         })
 
         local cmp_select = { behavior = cmp.SelectBehavior.Select }

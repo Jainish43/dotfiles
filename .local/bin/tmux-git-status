@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Prints "repo ⑂ worktree ⎇ branch" for the given directory (tmux status bar).
+# Usage: tmux-git-status <path>     — prints nothing outside a git repo.
+
+cd "${1:-$PWD}" 2>/dev/null || exit 0
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
+
+git_dir=$(git rev-parse --absolute-git-dir 2>/dev/null)
+common_dir=$(cd "$(git rev-parse --git-common-dir)" && pwd -P)
+toplevel=$(git rev-parse --show-toplevel)
+
+# Repo name = folder that owns the shared .git dir (same across all worktrees)
+repo=$(basename "$(dirname "$common_dir")")
+
+# Worktree: "main" for the primary checkout, folder name for linked worktrees
+if [ "$git_dir" = "$common_dir" ]; then
+    worktree="main"
+else
+    worktree=$(basename "$toplevel")
+fi
+
+branch=$(git symbolic-ref --short -q HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)
+
+# Dirty marker (cheap: tracked changes only)
+dirty=""
+git diff --quiet --ignore-submodules HEAD -- 2>/dev/null || dirty=" ●"
+
+# 0x96f Darker colors
+printf '#[fg=#fcfcfc]%s #[fg=#757075]⑂ #[fg=#49cae4]%s #[fg=#757075]⎇ #[fg=#c6e472]%s#[fg=#ffca58]%s #[fg=#757075]│' \
+    "$repo" "$worktree" "$branch" "$dirty"

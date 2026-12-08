@@ -3,7 +3,7 @@
 if [[ $# -eq 1 ]]; then
     selected=$1
 else
-    selected=$(find ~/personal ~/os ~ -mindepth 1 -maxdepth 1 -type d | fzf)
+    selected=$(find ~/personal ~/work ~/work/red-strike ~/work/horizon-iberia/ ~/playground ~/work/PRISM ~ -mindepth 1 -maxdepth 1 -type d | fzf)
 fi
 
 if [[ -z $selected ]]; then

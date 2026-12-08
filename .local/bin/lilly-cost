@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Prints the weekly Lilly Code cost for the tmux status bar, e.g. "$231.96 (46.4%)".
+# Usage: lilly-cost                         — fast: read cache, refresh in bg if stale
+#        lilly-cost --refresh               — force a fresh fetch now
+#        lilly-cost --loop                  — refresh once every 60s, forever (singleton)
+#
+# `lilly-code status --usage` is a ~2.5s network call. Calling it inline from tmux's
+# `#(...)` would freeze the status bar, so this script reads a cache file (instant)
+# and only refreshes in the background when the cache is older than --ttl seconds.
+# When the fetch yields no "Total Cost" line (e.g. session expired), the cache is
+# marked "🔑 login" so the bar says to run `lilly-code login` instead of going stale.
+#
+# Locking: a PID lock file whose holder is checked for liveness, so a lock left by a
+# killed process is reclaimed. (macOS `shlock` does NOT reclaim dead-PID holders, and
+# it blocks same-PID re-entry — both fatal to a long-running loop, so we roll our own.)
+# The refresh lock is released explicitly after each fetch (never via EXIT trap, which
+# would only fire on process exit and is clobbered across nested uses).
+
+set -euo pipefail
+
+ttl="${LILLY_COST_TTL:-60}"
+cache_dir="${LILLY_COST_CACHE_DIR:-$HOME/.cache/lilly-cost}"
+cache="$cache_dir/cost.txt"
+lock="$cache_dir/refresh.lock"
+loop_lock="$cache_dir/loop.lock"
+log="$cache_dir/refresh.log"
+
+mkdir -p "$cache_dir"
+
+# Acquire a PID lock: succeed if the file is absent/empty or its holder is dead.
+# Prints the PID we wrote so the caller can release later. Returns 1 if held live.
+acquire_lock() { # acquire_lock <lockfile> -> echoes our PID on success
+    local lf="$1" holder
+    if [ -f "$lf" ]; then
+        holder="$(cat "$lf" 2>/dev/null)"
+        if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
+            return 1            # live holder — back off
+        fi
+        # stale (dead holder or empty) — reclaim
+    fi
+    printf '%s\n' "$$" >"$lf"
+}
+
+release_lock() { rm -f "$1" 2>/dev/null; }
+
+fresh_value() { # -> "$cost ($pct%)" | "🔑 login"
+    # 2>>$log keeps `lilly-code` stderr (auth errors, network failures) for debug.
+    line="$(lilly-code status --usage 2>>"$log" \
+        | sed -nE 's/.*Total Cost: ([^ ]+) USD \(([0-9.]+)%.*/\1 (\2%)/p' \
+        | head -1)"
+    if [ -n "$line" ]; then
+        printf '%s\n' "$line"
+    else
+        printf '%s\n' '🔑 login'
+    fi
+}
+
+fetch_now() {
+    # Hold the refresh lock so concurrent panes run one fetch, not many.
+    if ! acquire_lock "$lock"; then
+        return 0
+    fi
+    value="$(fresh_value || true)"
+    release_lock "$lock"
+    [ -n "$value" ] || return 0
+    printf '%s\n' "$value" >"$cache.tmp" \
+        && printf '%s\n' "$(date +%s)" >>"$cache.tmp" \
+        && mv -f "$cache.tmp" "$cache"
+}
+
+refresh_if_stale() {
+    local now mtime age
+    now=$(date +%s)
+    if [ -f "$cache" ]; then
+        mtime=$(stat -f %m "$cache" 2>/dev/null || echo 0)
+        age=$(( now - mtime ))
+        [ "$age" -ge "$ttl" ] || return 0
+    fi
+    ( fetch_now & ) 2>/dev/null
+}
+
+print_or_dash() {
+    if [ -f "$cache" ]; then
+        head -1 "$cache"
+    else
+        printf '%s\n' '⏳'
+    fi
+}
+
+case "${1:-}" in
+    --loop)
+        # Singleton: a live --loop already holding loop.lock wins; we exit silently so
+        # re-sourcing the tmux config never stacks a second loop. A dead holder is
+        # reclaimed. Released on real exit; kill -9 leaves a stale file reclaimed later.
+        if ! acquire_lock "$loop_lock"; then
+            exit 0
+        fi
+        trap 'release_lock "$loop_lock"' EXIT INT TERM
+        while true; do fetch_now; sleep "$ttl"; done ;;
+    --refresh)
+        ttl=0
+        fetch_now
+        print_or_dash ;;
+    *)
+        refresh_if_stale
+        print_or_dash ;;
+esac

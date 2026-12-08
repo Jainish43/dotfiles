@@ -217,8 +217,12 @@ if.app-id = 'com.googlecode.iterm2'
 run = "move-node-to-workspace 1"
 
 [[on-window-detected]]
+if.app-id = 'com.mitchellh.ghostty'
+run = "move-node-to-workspace 1"
+
+[[on-window-detected]]
 if.app-id = 'com.apple.Safari'
-run = "move-node-to-workspace 2"
+run = "move-node-to-workspace E"
 
 [[on-window-detected]]
 if.app-id = 'com.google.Chrome'
@@ -229,11 +233,27 @@ if.app-id = 'com.microsoft.VSCode'
 run = "move-node-to-workspace 3"
 
 [[on-window-detected]]
+if.app-id = 'dev.zed.Zed'
+run = "move-node-to-workspace 3"
+
+[[on-window-detected]]
 if.app-id = 'com.jetbrains.datagrip'
-run = "move-node-to-workspace w"
+run = "move-node-to-workspace W"
 
 [[on-window-detected]]
 if.app-id = 'com.anthropic.claudefordesktop'
 run = 'move-node-to-workspace C'
+
+[[on-window-detected]]
+if.app-id = 'com.openai.codex'
+run = 'move-node-to-workspace C'
+
+[[on-window-detected]]
+if.app-id = 'com.microsoft.teams2'
+run = 'move-node-to-workspace D'
+
+[[on-window-detected]]
+if.app-id = 'com.microsoft.Outlook'
+run = 'move-node-to-workspace D'
 
 
